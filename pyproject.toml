@@ -21,8 +21,14 @@ envkeep = "envkeep.cli:app"
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 
+[tool.ruff]
+line-length = 100
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["typer.Option"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

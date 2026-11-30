@@ -114,9 +114,7 @@ def test_shell_environment_counts_when_provided(tmp_path):
 
 
 def test_shell_environment_overrides_the_env_file(tmp_path):
-    result = analyze(
-        tmp_path, "a: ${A:?need it}\n", env={"A": "x"}, shell_env={"A": ""}
-    )
+    result = analyze(tmp_path, "a: ${A:?need it}\n", env={"A": "x"}, shell_env={"A": ""})
     assert list(result.empty) == ["A"]
 
 

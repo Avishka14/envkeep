@@ -42,9 +42,7 @@ def test_loads_all_rule_shapes():
 
 
 def test_unknown_type_is_rejected():
-    assert any(
-        "unknown type" in p for p in problems_of("variables:\n  A:\n    type: color\n")
-    )
+    assert any("unknown type" in p for p in problems_of("variables:\n  A:\n    type: color\n"))
 
 
 def test_unknown_rule_key_catches_typos():
@@ -64,16 +62,12 @@ def test_default_must_match_the_type():
 
 def test_required_must_be_a_boolean():
     assert any(
-        "'required' must be" in p
-        for p in problems_of("variables:\n  A:\n    required: maybe\n")
+        "'required' must be" in p for p in problems_of("variables:\n  A:\n    required: maybe\n")
     )
 
 
 def test_default_must_be_a_plain_value():
-    assert any(
-        "plain value" in p
-        for p in problems_of("variables:\n  A:\n    default: [1, 2]\n")
-    )
+    assert any("plain value" in p for p in problems_of("variables:\n  A:\n    default: [1, 2]\n"))
 
 
 def test_rules_must_be_a_mapping():
@@ -84,9 +78,7 @@ def test_unknown_top_level_key_is_rejected():
     assert any("top-level" in p for p in problems_of("vars:\n  A:\n"))
 
 
-@pytest.mark.parametrize(
-    "text", ["", "- just\n- a list\n", "variables:\n", "variables: {}\n"]
-)
+@pytest.mark.parametrize("text", ["", "- just\n- a list\n", "variables:\n", "variables: {}\n"])
 def test_structurally_invalid_schemas(text):
     with pytest.raises(SchemaError):
         load_schema_text(text)
@@ -122,9 +114,7 @@ def test_load_schema_rejects_non_utf8_files(tmp_path):
 
 
 def test_duplicate_variable_is_rejected():
-    problems = problems_of(
-        "variables:\n  PORT:\n    type: int\n  PORT:\n    required: false\n"
-    )
+    problems = problems_of("variables:\n  PORT:\n    type: int\n  PORT:\n    required: false\n")
     assert any("duplicate key" in p and "line 4" in p for p in problems)
 
 

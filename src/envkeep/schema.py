@@ -30,9 +30,7 @@ def _parse_rule(name: str, spec: Any, problems: list[str]) -> VarRule | None:
     if spec is None:
         return VarRule()  # a bare "NAME:" means a required string
     if not isinstance(spec, dict):
-        problems.append(
-            f"{name}: expected rules (type/required/default), not a plain value"
-        )
+        problems.append(f"{name}: expected rules (type/required/default), not a plain value")
         return None
 
     unknown = sorted(str(key) for key in spec if key not in _RULE_KEYS)
@@ -44,9 +42,7 @@ def _parse_rule(name: str, spec: Any, problems: list[str]) -> VarRule | None:
 
     var_type = spec.get("type", "str")
     if var_type not in TYPES:
-        problems.append(
-            f"{name}: unknown type {var_type!r} (choose one of: {', '.join(TYPES)})"
-        )
+        problems.append(f"{name}: unknown type {var_type!r} (choose one of: {', '.join(TYPES)})")
         return None
 
     required = spec.get("required")
@@ -66,9 +62,7 @@ def _parse_rule(name: str, spec: Any, problems: list[str]) -> VarRule | None:
             return None
         message = check_type(var_type, default)
         if message is not None:
-            problems.append(
-                f"{name}: the default is not a valid {var_type} ({message})"
-            )
+            problems.append(f"{name}: the default is not a valid {var_type} ({message})")
             return None
 
     if required is True and default is not None:
@@ -94,9 +88,7 @@ def load_schema_text(text: str) -> dict[str, VarRule]:
     unknown = sorted(str(key) for key in data if key != "variables")
     if unknown:
         raise SchemaError(
-            [
-                f"unknown top-level key(s): {', '.join(unknown)} (only 'variables' is allowed)"
-            ]
+            [f"unknown top-level key(s): {', '.join(unknown)} (only 'variables' is allowed)"]
         )
 
     variables = data.get("variables")
@@ -108,8 +100,7 @@ def load_schema_text(text: str) -> dict[str, VarRule]:
     for name, spec in variables.items():
         if not isinstance(name, str):
             problems.append(
-                f"variable name {name!r} was read as a non-text value; "
-                'put it in quotes, e.g. "NO":'
+                f'variable name {name!r} was read as a non-text value; put it in quotes, e.g. "NO":'
             )
             continue
         rule = _parse_rule(name, spec, problems)

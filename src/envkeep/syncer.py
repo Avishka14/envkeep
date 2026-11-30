@@ -24,9 +24,7 @@ def _detect_newline(text: str) -> str:
     return "\n"
 
 
-def sync_env(
-    example: dict[str, str], env_text: str, env: dict[str, str]
-) -> tuple[str, list[str]]:
+def sync_env(example: dict[str, str], env_text: str, env: dict[str, str]) -> tuple[str, list[str]]:
     """Append variables that exist in the example but not in the env file.
 
     Returns (new_text, added_keys). Existing content is never modified:

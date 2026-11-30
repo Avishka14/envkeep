@@ -43,9 +43,7 @@ def load_compose_text(text: str) -> Any:
     except YamlSyntaxError as exc:
         raise ComposeError(str(exc)) from None
     if not isinstance(data, dict):
-        raise ComposeError(
-            "expected a mapping at the top level; is this a compose file?"
-        )
+        raise ComposeError("expected a mapping at the top level; is this a compose file?")
     return data
 
 
