@@ -5,6 +5,8 @@ from typing import Any
 
 import yaml
 
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
 
 class YamlSyntaxError(ValueError):
     """The text isn't valid YAML. The message gives a position, never source text."""
@@ -33,28 +35,56 @@ def _describe_syntax_error(exc: yaml.YAMLError) -> str:
 class _UniqueKeyLoader(yaml.SafeLoader):
     """A SafeLoader that rejects duplicate keys instead of silently keeping the last."""
 
-    def construct_mapping(self, node, deep=False):
-        if isinstance(node, yaml.MappingNode):
-            seen = set()
-            for key_node, _ in node.value:
-                if key_node.tag == "tag:yaml.org,2002:merge":
-                    continue  # "<<: *anchor" merges may be overridden by explicit keys
-                key = self.construct_object(key_node, deep=True)
-                if not isinstance(key, Hashable):
-                    continue  # the parent class reports unhashable keys itself
-                if key in seen:
-                    mark = key_node.start_mark
-                    raise _DuplicateKeyError(mark.line + 1, mark.column + 1)
-                seen.add(key)
-        return super().construct_mapping(node, deep=deep)
+    def get_single_data(self):
+        node = self.get_single_node()
+        if node is None:
+            return None
+        self._reject_duplicate_keys(node)
+        return self.construct_document(node)
+
+    def _reject_duplicate_keys(self, root: yaml.Node) -> None:
+        """Check every mapping in the document for repeated keys.
+
+        This runs on the raw node tree BEFORE PyYAML constructs anything, for two reasons:
+        PyYAML never constructs a "<<" merge source as a mapping of its own (it copies its
+        entries into the parent), and it rewrites nodes in place while flattening merges,
+        which would make a legitimate override look like a duplicate. Each mapping's own
+        explicit keys are compared only with each other, so an explicit key may still
+        override a merged one. Iterative, and each shared node is visited once.
+        """
+        visited: set[int] = set()
+        stack: list[yaml.Node] = [root]
+        while stack:
+            node = stack.pop()
+            if id(node) in visited:
+                continue
+            visited.add(id(node))
+
+            if isinstance(node, yaml.SequenceNode):
+                stack.extend(reversed(node.value))  # reversed: report the earliest first
+            elif isinstance(node, yaml.MappingNode):
+                seen: set[Hashable] = set()
+                children: list[yaml.Node] = []
+                for key_node, value_node in node.value:
+                    children.append(value_node)  # merge sources are checked too
+                    if key_node.tag == _MERGE_TAG:
+                        continue  # a merge key is not a regular key
+                    key = self.construct_object(key_node, deep=True)
+                    if not isinstance(key, Hashable):
+                        continue  # PyYAML reports unhashable keys itself
+                    if key in seen:
+                        mark = key_node.start_mark
+                        raise _DuplicateKeyError(mark.line + 1, mark.column + 1)
+                    seen.add(key)
+                stack.extend(reversed(children))
 
 
 def load_yaml(text: str) -> Any:
     """Parse YAML text safely. Raises YamlSyntaxError with a position-only message."""
     try:
         # A SafeLoader subclass: never builds arbitrary Python objects,
-        # and rejects duplicate keys at every level.
-        return yaml.load(text, Loader=_UniqueKeyLoader)
+        # and rejects duplicate keys at every level, including inside merge sources.
+        return yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506
     except _DuplicateKeyError as exc:
         raise YamlSyntaxError(
             f"invalid YAML: duplicate key at line {exc.line}, column {exc.column}"

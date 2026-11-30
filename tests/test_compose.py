@@ -255,3 +255,10 @@ def test_extremely_deep_nesting_is_handled_without_crashing(tmp_path):
     result = analyze_compose({"x": text}, {}, tmp_path)
 
     assert isinstance(result.ok, bool)  # completes quickly; no RecursionError
+
+
+def test_duplicate_key_inside_a_merge_source_is_rejected():
+    text = "services:\n  web:\n    <<:\n      env_file: a.env\n      env_file: b.env\n"
+
+    with pytest.raises(ComposeError, match="duplicate key"):
+        load_compose_text(text)
