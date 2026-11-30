@@ -178,3 +178,80 @@ def test_env_file_paths_with_variables_are_not_checked(tmp_path):
         tmp_path,
         "services:\n  web:\n    env_file: ./${STAGE:-dev}.env\n",
     ).ok
+
+
+# nested references
+
+NESTED = 'image: "${IMAGE:-${FALLBACK:?set FALLBACK}}"\n'
+
+
+def test_active_nested_fallback_is_checked(tmp_path):
+    result = analyze(tmp_path, NESTED)  # IMAGE and FALLBACK both undefined
+
+    assert list(result.undefined) == ["FALLBACK"]
+    assert result.optional == ["IMAGE"]
+    assert not result.ok
+
+
+def test_inactive_nested_fallback_is_not_required(tmp_path):
+    result = analyze(tmp_path, NESTED, env={"IMAGE": "app:1"})
+    assert result.ok
+
+
+def test_colon_default_treats_empty_as_unset_so_the_fallback_is_active(tmp_path):
+    result = analyze(tmp_path, NESTED, env={"IMAGE": ""})
+    assert list(result.undefined) == ["FALLBACK"]
+
+
+def test_default_without_colon_keeps_an_empty_value_so_the_fallback_is_inactive(tmp_path):
+    result = analyze(tmp_path, 'image: "${IMAGE-${FALLBACK:?need it}}"\n', env={"IMAGE": ""})
+    assert result.ok
+
+
+def test_defined_but_blank_required_fallback_is_reported_as_empty(tmp_path):
+    result = analyze(tmp_path, NESTED, env={"FALLBACK": ""})
+    assert list(result.empty) == ["FALLBACK"]
+
+
+def test_chain_of_defaults_is_followed_until_a_value_is_found(tmp_path):
+    text = 'a: "${A:-${B:-${C}}}"\n'
+
+    assert list(analyze(tmp_path, text).undefined) == ["C"]
+    assert analyze(tmp_path, text, env={"B": "x"}).ok
+    assert analyze(tmp_path, text, env={"A": "x"}).ok
+
+
+def test_alternate_value_is_checked_only_when_the_variable_is_set(tmp_path):
+    text = 'a: "${A:+${B}}"\n'
+
+    assert analyze(tmp_path, text).ok  # A unset: the replacement isn't used
+    assert list(analyze(tmp_path, text, env={"A": "x"}).undefined) == ["B"]
+    assert analyze(tmp_path, text, env={"A": ""}).ok  # ":+" treats empty as unset
+
+
+def test_alternate_without_colon_is_active_for_an_empty_value(tmp_path):
+    result = analyze(tmp_path, 'a: "${A+${B}}"\n', env={"A": ""})
+    assert list(result.undefined) == ["B"]
+
+
+def test_error_message_text_is_not_evaluated(tmp_path):
+    result = analyze(tmp_path, 'a: "${A:?please set ${B}}"\n', env={"A": "x"})
+    assert result.ok
+
+
+def test_escaped_dollar_inside_a_nested_default_is_ignored(tmp_path):
+    assert analyze(tmp_path, 'a: "${A:-$$B}"\n').ok
+
+
+def test_nested_reference_location_is_the_same_as_the_outer_one(tmp_path):
+    result = analyze(tmp_path, "services:\n  web:\n    image: ${A:-${B}}\n")
+    assert result.undefined == {"B": ["services.web.image"]}
+
+
+def test_extremely_deep_nesting_is_handled_without_crashing(tmp_path):
+    depth = 2000
+    text = "${A:-" * depth + "${Z}" + "}" * depth
+
+    result = analyze_compose({"x": text}, {}, tmp_path)
+
+    assert isinstance(result.ok, bool)  # completes quickly; no RecursionError

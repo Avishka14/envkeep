@@ -93,6 +93,43 @@ def _env_file_refs(data: dict) -> list[EnvFileRef]:
     return refs
 
 
+_MAX_NESTING = 32  # deeper nesting is ignored, which keeps pathological files fast
+
+
+def _evaluate(
+    text: str,
+    location: str,
+    values: Mapping[str, str],
+    undefined: dict[str, set[str]],
+    empty: dict[str, set[str]],
+    optional: set[str],
+) -> None:
+    """Record every variable problem in one string, following only the active branches.
+
+    A nested expression such as the fallback in ${A:-${B:?need B}} is evaluated only
+    when Compose would evaluate it, given the effective values. Iterative, so deep
+    nesting can't cause a RecursionError.
+    """
+    stack = [(text, 0)]
+    while stack:
+        current, depth = stack.pop()
+        for ref in find_references(current):
+            value = values.get(ref.name)
+            unset = value is None or (ref.treat_empty_as_unset and value == "")
+
+            if ref.kind in ("plain", "required"):
+                if value is None:
+                    undefined.setdefault(ref.name, set()).add(location)
+                elif ref.kind == "required" and unset:
+                    empty.setdefault(ref.name, set()).add(location)
+                continue
+
+            optional.add(ref.name)
+            active = unset if ref.kind == "default" else not unset
+            if active and ref.body and depth < _MAX_NESTING:
+                stack.append((ref.body, depth + 1))
+
+
 def analyze_compose(
     data: dict,
     env: Mapping[str, str],
@@ -110,14 +147,7 @@ def analyze_compose(
     optional: set[str] = set()
 
     for location, text in _iter_strings(data):
-        for ref in find_references(text):
-            value = values.get(ref.name)
-            if ref.kind in ("default", "alternate"):
-                optional.add(ref.name)
-            elif value is None:
-                undefined.setdefault(ref.name, set()).add(location)
-            elif ref.kind == "required" and ref.treat_empty_as_unset and value == "":
-                empty.setdefault(ref.name, set()).add(location)
+        _evaluate(text, location, values, undefined, empty, optional)
 
     missing = [
         ref

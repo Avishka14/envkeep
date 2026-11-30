@@ -48,3 +48,22 @@ def test_finds_references(text, expected):
 )
 def test_ignores_escapes_and_malformed_syntax(text):
     assert find_references(text) == []
+
+
+def test_nested_expression_is_kept_as_the_body():
+    [outer] = find_references("${A:-${B:?need B}}")
+
+    assert outer.name == "A"
+    assert outer.body == "${B:?need B}"
+    assert [(r.name, r.kind) for r in find_references(outer.body)] == [("B", "required")]
+
+
+def test_body_of_a_simple_default_is_plain_text():
+    [ref] = find_references("${A:-fallback}")
+    assert ref.body == "fallback"
+    assert find_references(ref.body) == []
+
+
+def test_plain_reference_has_no_body():
+    [ref] = find_references("${A}")
+    assert ref.body == ""
