@@ -73,3 +73,37 @@ def test_two_merge_keys_are_not_duplicates():
     text = "a: &a {x: 1}\nb: &b {y: 2}\nc:\n  <<: *a\n  <<: *b\n"
 
     assert load_yaml(text)["c"]["y"] == 2  # no "duplicate key" error
+
+
+def test_impossible_date_becomes_a_syntax_error():
+    with pytest.raises(YamlSyntaxError) as excinfo:
+        load_yaml("x-date: 2020-13-45\n")
+
+    assert "could not be read" in str(excinfo.value)
+
+
+def test_impossible_date_error_has_no_original_text_and_no_chain():
+    with pytest.raises(YamlSyntaxError) as excinfo:
+        load_yaml("x-date: 2020-13-45\n")
+
+    assert "month" not in str(excinfo.value)  # the original ValueError text
+    assert "2020" not in str(excinfo.value)
+    assert excinfo.value.__cause__ is None
+
+
+def test_impossible_timestamp_with_time_is_also_handled():
+    with pytest.raises(YamlSyntaxError):
+        load_yaml("x: 2020-01-01 25:61:61\n")
+
+
+def test_valid_dates_still_load():
+    import datetime
+
+    assert load_yaml("x: 2020-01-31\n") == {"x": datetime.date(2020, 1, 31)}
+
+
+def test_deeply_nested_document_does_not_crash():
+    text = "[" * 50000 + "]" * 50000
+
+    with pytest.raises(YamlSyntaxError):
+        load_yaml(text)

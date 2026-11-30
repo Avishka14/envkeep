@@ -471,3 +471,12 @@ def test_compose_without_a_compose_file_exits_with_code_2(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
 
     assert run("compose").exit_code == 2
+
+
+def test_compose_with_an_impossible_date_exits_with_code_2(write_env):
+    compose_file = write_env("x-date: 2020-13-45\nservices: {}\n", "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 2
+    assert "could not be read" in flat(result.output)

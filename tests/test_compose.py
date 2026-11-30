@@ -262,3 +262,8 @@ def test_duplicate_key_inside_a_merge_source_is_rejected():
 
     with pytest.raises(ComposeError, match="duplicate key"):
         load_compose_text(text)
+
+
+def test_impossible_date_in_a_compose_file_is_a_compose_error():
+    with pytest.raises(ComposeError):
+        load_compose_text("x-date: 2020-13-45\nservices: {}\n")

@@ -203,3 +203,8 @@ def test_unreadable_schema_file_raises_schema_error(tmp_path, monkeypatch):
 def test_schema_path_that_is_a_directory_raises_schema_error(tmp_path):
     with pytest.raises(SchemaError):
         load_schema(tmp_path)
+
+
+def test_impossible_date_in_a_schema_is_a_schema_error():
+    problems = problems_of("variables:\n  A:\n    default: 2020-13-45\n")
+    assert any("could not be read" in p for p in problems)

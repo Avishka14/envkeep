@@ -91,3 +91,11 @@ def load_yaml(text: str) -> Any:
         ) from None
     except yaml.YAMLError as exc:
         raise YamlSyntaxError(_describe_syntax_error(exc)) from None
+    except (ValueError, TypeError, OverflowError, RecursionError, MemoryError):
+        # A scalar that looks like a typed value but isn't one (for example the date
+        # 2020-13-45), or a document too deeply nested to read. The original message is
+        # deliberately dropped: it is not part of our contract and could carry file text.
+        raise YamlSyntaxError(
+            "invalid YAML: a value could not be read "
+            "(for example an impossible date, or nesting that is too deep)"
+        ) from None
