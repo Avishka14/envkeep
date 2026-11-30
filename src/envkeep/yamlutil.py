@@ -54,7 +54,7 @@ def load_yaml(text: str) -> Any:
     try:
         # A SafeLoader subclass: never builds arbitrary Python objects,
         # and rejects duplicate keys at every level.
-        return yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506
+        return yaml.load(text, Loader=_UniqueKeyLoader)
     except _DuplicateKeyError as exc:
         raise YamlSyntaxError(
             f"invalid YAML: duplicate key at line {exc.line}, column {exc.column}"

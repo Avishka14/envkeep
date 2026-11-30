@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated
 
 import typer
 
@@ -39,8 +41,12 @@ def _require_files(*paths: Path) -> None:
 def _is_same_file(a: Path, b: Path) -> bool:
     """True if both paths point at the same file, including hard links and symlinks."""
     if a.resolve() == b.resolve():
-        return True  # same path after resolving symlinks (works even if b doesn't exist)
-    return b.exists() and a.samefile(b)  # same file under different names, e.g. a hard link
+        return (
+            True  # same path after resolving symlinks (works even if b doesn't exist)
+        )
+    return b.exists() and a.samefile(
+        b
+    )  # same file under different names, e.g. a hard link
 
 
 def _read_text(path: Path, *, keep_newlines: bool = False) -> str:
@@ -49,7 +55,9 @@ def _read_text(path: Path, *, keep_newlines: bool = False) -> str:
     With keep_newlines, line endings are returned exactly as stored (no translation).
     """
     try:
-        with path.open(encoding="utf-8", newline="" if keep_newlines else None) as handle:
+        with path.open(
+            encoding="utf-8", newline="" if keep_newlines else None
+        ) as handle:
             return handle.read()
     except UnicodeDecodeError:
         print_error(f"{path}: the file is not valid UTF-8")
@@ -94,7 +102,7 @@ def check(
         typer.Option("--example", "-x", help="The file used as the source of truth."),
     ] = DEFAULT_EXAMPLE,
     schema: Annotated[
-        Optional[Path],
+        Path | None,
         typer.Option(
             "--schema",
             "-s",
