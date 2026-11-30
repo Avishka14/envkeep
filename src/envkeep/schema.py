@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Hashable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from envkeep.checks import TYPES, check_type
+from envkeep.yamlutil import YamlSyntaxError, load_yaml
 
 _RULE_KEYS = {"type", "required", "default"}
 
@@ -84,57 +82,12 @@ def _parse_rule(name: str, spec: Any, problems: list[str]) -> VarRule | None:
     )
 
 
-class _DuplicateKeyError(yaml.YAMLError):
-    """A mapping key was written twice. Carries only a position, never the key text."""
-
-    def __init__(self, line: int, column: int) -> None:
-        super().__init__("duplicate key")
-        self.line = line
-        self.column = column
-
-
-def _describe_syntax_error(exc: yaml.YAMLError) -> str:
-    """Describe a YAML error by position only, never by source text.
-
-    PyYAML's own message embeds the offending source line, which could be a secret.
-    """
-    mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
-    if mark is None:
-        return "invalid YAML syntax"
-    return f"invalid YAML syntax at line {mark.line + 1}, column {mark.column + 1}"
-
-
-class _UniqueKeyLoader(yaml.SafeLoader):
-    """A SafeLoader that rejects duplicate keys instead of silently keeping the last one."""
-
-    def construct_mapping(self, node, deep=False):
-        if isinstance(node, yaml.MappingNode):
-            seen = set()
-            for key_node, _ in node.value:
-                if key_node.tag == "tag:yaml.org,2002:merge":
-                    continue  # "<<: *anchor" merges are allowed to be overridden by explicit keys
-                key = self.construct_object(key_node, deep=True)
-                if not isinstance(key, Hashable):
-                    continue  # the parent class reports unhashable keys itself
-                if key in seen:
-                    mark = key_node.start_mark
-                    raise _DuplicateKeyError(mark.line + 1, mark.column + 1)
-                seen.add(key)
-        return super().construct_mapping(node, deep=deep)
-
-
 def load_schema_text(text: str) -> dict[str, VarRule]:
     """Parse schema text into {variable name: rule}. Raises SchemaError if it's invalid."""
     try:
-        # A SafeLoader subclass: still never builds arbitrary Python objects,
-        # but it also rejects duplicate keys at every level.
-        data = yaml.load(text, Loader=_UniqueKeyLoader)
-    except _DuplicateKeyError as exc:
-        raise SchemaError(
-            [f"invalid YAML: duplicate key at line {exc.line}, column {exc.column}"]
-        ) from None
-    except yaml.YAMLError as exc:
-        raise SchemaError([_describe_syntax_error(exc)]) from None
+        data = load_yaml(text)
+    except YamlSyntaxError as exc:
+        raise SchemaError([str(exc)]) from None
 
     if not isinstance(data, dict):
         raise SchemaError(["expected a mapping with a top-level 'variables' key"])

@@ -14,7 +14,7 @@ from envkeep.output import (
     print_success,
     print_sync_result,
 )
-from envkeep.parser import EnvSyntaxError, parse_env_file, parse_env_text
+from envkeep.parser import EnvSyntaxError, parse_env_text
 from envkeep.schema import SchemaError, VarRule, load_schema
 from envkeep.syncer import sync_env
 from envkeep.validate import validate_env
@@ -39,18 +39,31 @@ def _require_files(*paths: Path) -> None:
 def _is_same_file(a: Path, b: Path) -> bool:
     """True if both paths point at the same file, including hard links and symlinks."""
     if a.resolve() == b.resolve():
-        return (
-            True  # same path after resolving symlinks (works even if b doesn't exist)
-        )
-    return b.exists() and a.samefile(
-        b
-    )  # same file under different names, e.g. a hard link
+        return True  # same path after resolving symlinks (works even if b doesn't exist)
+    return b.exists() and a.samefile(b)  # same file under different names, e.g. a hard link
+
+
+def _read_text(path: Path, *, keep_newlines: bool = False) -> str:
+    """Read a UTF-8 file. Unreadable or non-UTF-8 files exit with code 2, no traceback.
+
+    With keep_newlines, line endings are returned exactly as stored (no translation).
+    """
+    try:
+        with path.open(encoding="utf-8", newline="" if keep_newlines else None) as handle:
+            return handle.read()
+    except UnicodeDecodeError:
+        print_error(f"{path}: the file is not valid UTF-8")
+        raise typer.Exit(code=2) from None
+    except OSError as exc:
+        print_error(f"could not read {path}: {exc.strerror or 'unknown error'}")
+        raise typer.Exit(code=2) from exc
 
 
 def _read_env(path: Path) -> dict[str, str]:
-    """Parse an env file, turning a syntax error into a clean message and exit code 2."""
+    """Parse an env file, turning any read or syntax problem into exit code 2."""
+    text = _read_text(path)
     try:
-        return parse_env_file(path)
+        return parse_env_text(text)
     except EnvSyntaxError as exc:
         print_error(f"{path}: {exc}")
         raise typer.Exit(code=2) from exc
@@ -136,7 +149,7 @@ def generate(
         print_error(f"{output} already exists (use --force to overwrite)")
         raise typer.Exit(code=2)
 
-    text = env.read_text(encoding="utf-8")
+    text = _read_text(env)
     try:
         content = generate_example(text, placeholder)
     except EnvSyntaxError as exc:
@@ -169,9 +182,8 @@ def sync(
     """
     _require_files(env, example)
 
-    # newline="" turns off newline translation, so existing \r\n endings survive untouched
-    with env.open(encoding="utf-8", newline="") as handle:
-        env_text = handle.read()
+    # keep_newlines: existing \r\n endings must survive untouched
+    env_text = _read_text(env, keep_newlines=True)
     new_text, added = sync_env(_read_env(example), env_text, _read_env(env))
 
     if added and not dry_run:
