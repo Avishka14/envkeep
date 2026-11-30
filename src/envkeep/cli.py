@@ -1,26 +1,35 @@
+import os
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
 
 from envkeep.compare import compare
+from envkeep.compose import ComposeError, analyze_compose, load_compose_text
 from envkeep.differ import diff_envs
 from envkeep.fileio import atomic_write_text
 from envkeep.generator import generate_example
 from envkeep.output import (
     print_check_result,
+    print_compose_result,
     print_diff_result,
     print_error,
     print_success,
     print_sync_result,
 )
-from envkeep.parser import EnvSyntaxError, parse_env_file, parse_env_text
+from envkeep.parser import EnvSyntaxError, parse_env_text
 from envkeep.schema import SchemaError, VarRule, load_schema
 from envkeep.syncer import sync_env
 from envkeep.validate import validate_env
 
 DEFAULT_ENV = Path(".env")
 DEFAULT_EXAMPLE = Path(".env.example")
+COMPOSE_NAMES = (
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+)
 
 app = typer.Typer(
     help="Keep your .env files in sync with .env.example.",
@@ -38,19 +47,34 @@ def _require_files(*paths: Path) -> None:
 
 def _is_same_file(a: Path, b: Path) -> bool:
     """True if both paths point at the same file, including hard links and symlinks."""
+    # Same path after resolving symlinks (works even if b doesn't exist yet).
     if a.resolve() == b.resolve():
-        return (
-            True  # same path after resolving symlinks (works even if b doesn't exist)
-        )
-    return b.exists() and a.samefile(
-        b
-    )  # same file under different names, e.g. a hard link
+        return True
+    # Same file under different names, for example a hard link.
+    return b.exists() and a.samefile(b)
+
+
+def _read_text(path: Path, *, keep_newlines: bool = False) -> str:
+    """Read a UTF-8 file. Unreadable or non-UTF-8 files exit with code 2, no traceback.
+
+    With keep_newlines, line endings are returned exactly as stored (no translation).
+    """
+    try:
+        with path.open(encoding="utf-8", newline="" if keep_newlines else None) as handle:
+            return handle.read()
+    except UnicodeDecodeError:
+        print_error(f"{path}: the file is not valid UTF-8")
+        raise typer.Exit(code=2) from None
+    except OSError as exc:
+        print_error(f"could not read {path}: {exc.strerror or 'unknown error'}")
+        raise typer.Exit(code=2) from exc
 
 
 def _read_env(path: Path) -> dict[str, str]:
-    """Parse an env file, turning a syntax error into a clean message and exit code 2."""
+    """Parse an env file, turning any read or syntax problem into exit code 2."""
+    text = _read_text(path)
     try:
-        return parse_env_file(path)
+        return parse_env_text(text)
     except EnvSyntaxError as exc:
         print_error(f"{path}: {exc}")
         raise typer.Exit(code=2) from exc
@@ -66,6 +90,15 @@ def _load_schema(path: Path) -> dict[str, VarRule]:
         raise typer.Exit(code=2) from exc
 
 
+def _find_compose_file() -> Path:
+    """Find a compose file in the current folder, using Compose's own lookup order."""
+    for name in COMPOSE_NAMES:
+        if Path(name).is_file():
+            return Path(name)
+    print_error(f"no compose file found here (looked for {', '.join(COMPOSE_NAMES)})")
+    raise typer.Exit(code=2)
+
+
 @app.callback()
 def main() -> None:
     """Keep your .env files in sync with .env.example."""
@@ -73,9 +106,7 @@ def main() -> None:
 
 @app.command()
 def check(
-    env: Annotated[
-        Path, typer.Option("--env", "-e", help="The .env file to check.")
-    ] = DEFAULT_ENV,
+    env: Annotated[Path, typer.Option("--env", "-e", help="The .env file to check.")] = DEFAULT_ENV,
     example: Annotated[
         Path,
         typer.Option("--example", "-x", help="The file used as the source of truth."),
@@ -108,9 +139,7 @@ def check(
 
 @app.command()
 def generate(
-    env: Annotated[
-        Path, typer.Option("--env", "-e", help="The .env file to read.")
-    ] = DEFAULT_ENV,
+    env: Annotated[Path, typer.Option("--env", "-e", help="The .env file to read.")] = DEFAULT_ENV,
     output: Annotated[
         Path,
         typer.Option("--output", "-o", help="Where to write the example file."),
@@ -120,23 +149,19 @@ def generate(
     ] = "",
     force: Annotated[
         bool,
-        typer.Option(
-            "--force", "-f", help="Overwrite the output file if it already exists."
-        ),
+        typer.Option("--force", "-f", help="Overwrite the output file if it already exists."),
     ] = False,
 ) -> None:
     """Build .env.example from .env, stripping the values but keeping comments."""
     _require_files(env)
     if _is_same_file(env, output):
-        print_error(
-            "--env and --output are the same file; refusing to overwrite your values"
-        )
+        print_error("--env and --output are the same file; refusing to overwrite your values")
         raise typer.Exit(code=2)
     if output.exists() and not force:
         print_error(f"{output} already exists (use --force to overwrite)")
         raise typer.Exit(code=2)
 
-    text = env.read_text(encoding="utf-8")
+    text = _read_text(env)
     try:
         content = generate_example(text, placeholder)
     except EnvSyntaxError as exc:
@@ -158,9 +183,7 @@ def sync(
     ] = DEFAULT_EXAMPLE,
     dry_run: Annotated[
         bool,
-        typer.Option(
-            "--dry-run", help="Show what would be added without writing anything."
-        ),
+        typer.Option("--dry-run", help="Show what would be added without writing anything."),
     ] = False,
 ) -> None:
     """Add variables that are in .env.example but missing from .env.
@@ -169,9 +192,8 @@ def sync(
     """
     _require_files(env, example)
 
-    # newline="" turns off newline translation, so existing \r\n endings survive untouched
-    with env.open(encoding="utf-8", newline="") as handle:
-        env_text = handle.read()
+    # keep_newlines: existing \r\n endings must survive untouched
+    env_text = _read_text(env, keep_newlines=True)
     new_text, added = sync_env(_read_env(example), env_text, _read_env(env))
 
     if added and not dry_run:
@@ -221,4 +243,56 @@ def diff(
         keys_only=keys_only,
     )
     if not result.identical:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def compose(
+    compose_file: Annotated[
+        Optional[Path],
+        typer.Argument(
+            help="The compose file. Defaults to the first of compose.yaml, "
+            "compose.yml, docker-compose.yml, docker-compose.yaml in this folder."
+        ),
+    ] = None,
+    env: Annotated[
+        Optional[Path],
+        typer.Option(
+            "--env",
+            "-e",
+            help="The env file that supplies ${VAR} values. "
+            "Defaults to .env next to the compose file, if there is one.",
+        ),
+    ] = None,
+    shell_env: Annotated[
+        bool,
+        typer.Option(
+            "--shell-env",
+            help="Also count variables set in your current shell as defined.",
+        ),
+    ] = False,
+) -> None:
+    """Find ${VAR} references and env_file entries in a compose file that are undefined.
+
+    Values are never printed. Exits with code 1 if something is undefined.
+    """
+    path = compose_file if compose_file is not None else _find_compose_file()
+    _require_files(path)
+
+    if env is not None:
+        _require_files(env)
+        values = _read_env(env)
+    else:
+        default_env = path.parent / ".env"
+        values = _read_env(default_env) if default_env.is_file() else {}
+
+    try:
+        data = load_compose_text(_read_text(path))
+    except ComposeError as exc:
+        print_error(f"{path}: {exc}")
+        raise typer.Exit(code=2) from exc
+
+    result = analyze_compose(data, values, path.parent, dict(os.environ) if shell_env else None)
+    print_compose_result(result, path)
+    if not result.ok:
         raise typer.Exit(code=1)

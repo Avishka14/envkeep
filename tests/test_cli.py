@@ -90,9 +90,7 @@ def test_check_with_schema_reports_missing_required(write_env):
 
 def test_check_with_schema_reports_invalid_value_without_printing_it(write_env):
     schema = write_env(SCHEMA, "envkeep.yml")
-    env = write_env(
-        "DATABASE_URL=postgres://u:p@h/db\nPORT=supersecret\nSECRET_KEY=x\n"
-    )
+    env = write_env("DATABASE_URL=postgres://u:p@h/db\nPORT=supersecret\nSECRET_KEY=x\n")
 
     result = run("check", "--env", env, "--schema", schema)
 
@@ -135,9 +133,7 @@ def test_schema_replaces_example(write_env, tmp_path):
     env = write_env("DATABASE_URL=postgres://u:p@h/db\nSECRET_KEY=x\n")
 
     # --example points at a file that doesn't exist; it must be ignored when --schema is used
-    result = run(
-        "check", "--env", env, "--schema", schema, "--example", tmp_path / "nope"
-    )
+    result = run("check", "--env", env, "--schema", schema, "--example", tmp_path / "nope")
 
     assert result.exit_code == 0
 
@@ -378,3 +374,109 @@ def test_check_with_unreadable_schema_exits_with_code_2(write_env, monkeypatch):
 
     assert result.exit_code == 2
     assert "could not read the file" in flat(result.output)
+
+
+# compose
+
+COMPOSE = """\
+services:
+  web:
+    image: app
+    environment:
+      - DB_URL=${DB_URL}
+      - POSTGRES_PASSWORD=hunter2
+"""
+
+
+def test_compose_passes_when_everything_is_defined(write_env):
+    compose_file = write_env(COMPOSE, "compose.yaml")
+    write_env("DB_URL=postgres://db\n")  # .env next to the compose file
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 0
+
+
+def test_compose_reports_undefined_variable_without_printing_values(write_env):
+    compose_file = write_env(COMPOSE, "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 1
+    assert "DB_URL" in result.output
+    assert "undefined" in result.output
+    assert "hunter2" not in result.output
+
+
+def test_compose_reports_missing_env_file(write_env):
+    compose_file = write_env("services:\n  web:\n    env_file: ./web.env\n", "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 1
+    assert "missing file" in flat(result.output)
+
+
+def test_compose_accepts_existing_env_file(write_env):
+    compose_file = write_env("services:\n  web:\n    env_file: ./web.env\n", "compose.yaml")
+    write_env("A=1\n", "web.env")
+
+    assert run("compose", compose_file).exit_code == 0
+
+
+def test_compose_works_without_any_env_file_when_defaults_exist(write_env):
+    compose_file = write_env("a: ${X:-1}\n", "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 0
+    assert "1 with defaults" in flat(result.output)
+
+
+def test_compose_with_explicit_missing_env_exits_with_code_2(write_env, tmp_path):
+    compose_file = write_env("a: 1\n", "compose.yaml")
+
+    result = run("compose", compose_file, "--env", tmp_path / "nope.env")
+
+    assert result.exit_code == 2
+
+
+def test_compose_shell_env_flag(write_env, monkeypatch):
+    compose_file = write_env("a: ${ENVKEEP_TEST_VAR}\n", "compose.yaml")
+
+    assert run("compose", compose_file).exit_code == 1
+
+    monkeypatch.setenv("ENVKEEP_TEST_VAR", "1")
+    assert run("compose", compose_file).exit_code == 1  # still needs the flag
+    assert run("compose", compose_file, "--shell-env").exit_code == 0
+
+
+def test_compose_syntax_error_exits_with_code_2_without_echoing_source(write_env):
+    compose_file = write_env('password: "supersecret\n', "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 2
+    assert "supersecret" not in result.output
+
+
+def test_compose_finds_the_file_in_the_current_folder(write_env, tmp_path, monkeypatch):
+    write_env("a: 1\n", "compose.yaml")
+    monkeypatch.chdir(tmp_path)
+
+    assert run("compose").exit_code == 0
+
+
+def test_compose_without_a_compose_file_exits_with_code_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    assert run("compose").exit_code == 2
+
+
+def test_compose_with_an_impossible_date_exits_with_code_2(write_env):
+    compose_file = write_env("x-date: 2020-13-45\nservices: {}\n", "compose.yaml")
+
+    result = run("compose", compose_file)
+
+    assert result.exit_code == 2
+    assert "could not be read" in flat(result.output)

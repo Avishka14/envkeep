@@ -14,9 +14,7 @@ class DiffResult:
         return not (self.only_in_a or self.only_in_b or self.changed)
 
 
-def diff_envs(
-    a: dict[str, str], b: dict[str, str], keys_only: bool = False
-) -> DiffResult:
+def diff_envs(a: dict[str, str], b: dict[str, str], keys_only: bool = False) -> DiffResult:
     """Compare two parsed env files. With keys_only, value differences are ignored."""
     keys_a, keys_b = set(a), set(b)
     changed = [] if keys_only else sorted(k for k in keys_a & keys_b if a[k] != b[k])

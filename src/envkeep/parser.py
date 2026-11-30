@@ -48,9 +48,7 @@ def _find_closing_quote(chunk: str, quote: str) -> int:
     return -1
 
 
-def _read_quoted(
-    lines: list[str], start: int, first_chunk: str, key: str
-) -> tuple[str, int]:
+def _read_quoted(lines: list[str], start: int, first_chunk: str, key: str) -> tuple[str, int]:
     """Read a quoted value that may continue over several lines.
 
     Returns (value, index of the next unread line).
@@ -114,9 +112,7 @@ def scan(text: str) -> Iterator[Entry]:
 
 def parse_env_text(text: str) -> dict[str, str]:
     """Parse env file text into {KEY: value}."""
-    return {
-        entry.key: entry.value for entry in scan(text) if entry.kind == "assignment"
-    }
+    return {entry.key: entry.value for entry in scan(text) if entry.kind == "assignment"}
 
 
 def parse_env_file(path: Path) -> dict[str, str]:

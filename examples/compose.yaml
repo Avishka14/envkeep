@@ -1,0 +1,18 @@
+services:
+  web:
+    image: myapp:${APP_VERSION:-latest}
+    ports:
+      - "${WEB_PORT}:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      PRICE: "costs $$5"
+    env_file:
+      - ./web.env
+      - path: ./local.env
+        required: false
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    env_file: ./secrets.env

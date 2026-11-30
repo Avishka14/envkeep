@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from envkeep.compose import ComposeResult
 from envkeep.differ import DiffResult
 from envkeep.models import CheckResult
 
@@ -50,9 +51,7 @@ def print_check_result(result: CheckResult, env: Path, source: Path) -> None:
     summary += f"{len(result.extra)} extra"
 
     if result.ok:
-        console.print(
-            f"[green]OK[/green] {summary} (extra variables are only warnings)"
-        )
+        console.print(f"[green]OK[/green] {summary} (extra variables are only warnings)")
     else:
         console.print(f"[red]FAILED[/red] {summary}")
 
@@ -132,4 +131,49 @@ def print_diff_result(
     console.print(
         f"[yellow]DIFFERENT[/yellow] {len(result.only_in_a)} only in A, "
         f"{len(result.only_in_b)} only in B, {len(result.changed)} changed"
+    )
+
+
+def _where(locations: list[str], limit: int = 3) -> str:
+    """Join the first few locations, escaped, and say how many were left out."""
+    shown = ", ".join(escape(location) for location in locations[:limit])
+    hidden = len(locations) - limit
+    return f"{shown} (+{hidden} more)" if hidden > 0 else shown
+
+
+def print_compose_result(result: ComposeResult, compose_file: Path) -> None:
+    """Print undefined variables and missing env_file entries. Never prints values."""
+    label = escape(str(compose_file))
+    note = f" ({len(result.optional)} with defaults)" if result.optional else ""
+
+    rows = (
+        [("undefined", name, _where(locs), "red") for name, locs in result.undefined.items()]
+        + [("empty", name, _where(locs), "yellow") for name, locs in result.empty.items()]
+        + [
+            (
+                "missing file",
+                ref.path,
+                escape(f"services.{ref.service}.env_file"),
+                "red",
+            )
+            for ref in result.missing_env_files
+        ]
+    )
+
+    if not rows:
+        console.print(f"[green]OK[/green] {label}: nothing undefined{note}")
+        return
+
+    table = Table(title=label)
+    table.add_column("Status")
+    table.add_column("Name")
+    table.add_column("Where")
+    for status, name, where, style in rows:
+        table.add_row(f"[{style}]{status}[/{style}]", escape(name), where)
+    console.print(table)
+
+    console.print(
+        f"[red]FAILED[/red] {len(result.undefined)} undefined, "
+        f"{len(result.empty)} empty, "
+        f"{len(result.missing_env_files)} missing env_file{note}"
     )
