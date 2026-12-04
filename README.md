@@ -10,7 +10,7 @@ envkeep treats your `.env.example` (or a small schema file) as the source of tru
 pip install envkeep
 ```
 
-Requires Python 3.9 or newer. This installs the `envkeep` command.
+Requires Python 3.10 or newer. This installs the `envkeep` command.
 
 ## Quick start
 
