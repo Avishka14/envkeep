@@ -173,11 +173,85 @@ def test_env_file_list_and_long_syntax(tmp_path):
     ]
 
 
-def test_env_file_paths_with_variables_are_not_checked(tmp_path):
-    assert analyze(
+def test_env_file_path_with_defined_variable_is_checked(tmp_path):
+    result = analyze(
+        tmp_path,
+        "services:\n  web:\n    env_file: ${CONFIG_DIR}/missing.env\n",
+        env={"CONFIG_DIR": "cfg"},
+    )
+
+    assert result.missing_env_files == [EnvFileRef("web", "${CONFIG_DIR}/missing.env")]
+    assert result.undefined == {}
+    assert not result.ok
+
+
+def test_env_file_path_with_defined_variable_passes_when_the_file_exists(tmp_path):
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / "web.env").write_text("A=1\n", encoding="utf-8")
+
+    result = analyze(
+        tmp_path,
+        "services:\n  web:\n    env_file: ${CONFIG_DIR}/web.env\n",
+        env={"CONFIG_DIR": "cfg"},
+    )
+
+    assert result.ok
+
+
+def test_env_file_path_with_undefined_variable_reports_the_variable_not_the_file(tmp_path):
+    result = analyze(tmp_path, "services:\n  web:\n    env_file: ${CONFIG_DIR}/web.env\n")
+
+    assert result.undefined == {"CONFIG_DIR": ["services.web.env_file"]}
+    assert result.missing_env_files == []
+
+
+def test_env_file_path_default_is_used_when_the_variable_is_unset(tmp_path):
+    text = "services:\n  web:\n    env_file: ./${STAGE:-dev}.env\n"
+
+    assert analyze(tmp_path, text).missing_env_files == [EnvFileRef("web", "./${STAGE:-dev}.env")]
+
+    (tmp_path / "dev.env").write_text("A=1\n", encoding="utf-8")
+    assert analyze(tmp_path, text).ok
+
+
+def test_env_file_path_uses_the_variable_value_when_it_is_set(tmp_path):
+    (tmp_path / "prod.env").write_text("A=1\n", encoding="utf-8")
+
+    result = analyze(
         tmp_path,
         "services:\n  web:\n    env_file: ./${STAGE:-dev}.env\n",
-    ).ok
+        env={"STAGE": "prod"},
+    )
+
+    assert result.ok
+
+
+def test_env_file_path_follows_the_shell_environment(tmp_path):
+    text = "services:\n  web:\n    env_file: ${CONFIG_DIR}/web.env\n"
+
+    result = analyze(tmp_path, text, env={"CONFIG_DIR": "a"}, shell_env={"CONFIG_DIR": "b"})
+
+    assert result.missing_env_files == [EnvFileRef("web", "${CONFIG_DIR}/web.env")]
+
+
+def test_optional_env_file_with_a_variable_is_never_reported(tmp_path):
+    result = analyze(
+        tmp_path,
+        "services:\n  web:\n    env_file:\n      - path: ${DIR}/x.env\n        required: false\n",
+        env={"DIR": "cfg"},
+    )
+
+    assert result.ok
+
+
+def test_expanded_path_values_are_not_printed_in_the_result(tmp_path):
+    result = analyze(
+        tmp_path,
+        "services:\n  web:\n    env_file: ${SECRET_DIR}/web.env\n",
+        env={"SECRET_DIR": "supersecret"},
+    )
+
+    assert "supersecret" not in repr(result)
 
 
 # nested references
