@@ -134,12 +134,33 @@ A variable is required unless it has a `default` or `required: false`. Typos in 
 
 ## Use it in CI
 
+Save this as `.github/workflows/env.yml` in your project:
+
 ```yaml
-# .github/workflows/env.yml
-- run: pip install envkeep
-- run: envkeep check --env .env.ci --example .env.example
-- run: envkeep compose docker-compose.yml --env .env.ci
+name: env
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install envkeep
+      - run: envkeep check --env .env.ci --example .env.example
+      - run: envkeep compose docker-compose.yml --env .env.ci
 ```
+
+`.env.ci` is a committed env file with safe, non-secret values for CI. Never commit a real `.env`.
+The job fails when a variable is missing, empty, or invalid, because envkeep exits with code 1.
 
 ## Privacy
 
