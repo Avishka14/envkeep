@@ -1,6 +1,6 @@
 import pytest
 
-from envkeep.interpolate import find_references
+from envkeep.interpolate import expand, find_references
 
 
 def summary(text):
@@ -22,7 +22,7 @@ def summary(text):
         ("$VAR-suffix", [("VAR", "plain", False)]),
         ("a $A and ${B} and $$C", [("A", "plain", False), ("B", "plain", False)]),
         ("${A:-x}${B}", [("A", "default", True), ("B", "plain", False)]),
-        ("${A:-${B}}", [("A", "default", True)]),  # nested reference is conditional
+        ("${A:-${B}}", [("A", "default", True)]),  # nested reference stays in the body
         ("${A:-${B:-${C}}}", [("A", "default", True)]),
     ],
 )
@@ -67,3 +67,37 @@ def test_body_of_a_simple_default_is_plain_text():
 def test_plain_reference_has_no_body():
     [ref] = find_references("${A}")
     assert ref.body == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "values", "expected"),
+    [
+        ("plain", {}, "plain"),
+        ("${DIR}/a.env", {"DIR": "cfg"}, "cfg/a.env"),
+        ("$DIR/a.env", {"DIR": "cfg"}, "cfg/a.env"),
+        ("${DIR}/a.env", {}, None),
+        ("${DIR}/a.env", {"DIR": ""}, "/a.env"),
+        ("${DIR:-cfg}/a.env", {}, "cfg/a.env"),
+        ("${DIR:-cfg}/a.env", {"DIR": ""}, "cfg/a.env"),
+        ("${DIR-cfg}/a.env", {"DIR": ""}, "/a.env"),
+        ("${DIR:?need}/a.env", {}, None),
+        ("${DIR:?need}/a.env", {"DIR": ""}, None),
+        ("${DIR?need}/a.env", {"DIR": ""}, "/a.env"),
+        ("${A:+x}", {"A": "1"}, "x"),
+        ("${A:+x}", {}, ""),
+        ("${A+x}", {"A": ""}, "x"),
+        ("${A:-${B}}", {"B": "b"}, "b"),
+        ("${A:-${B}}", {}, None),
+        ("${A:-${B}}", {"A": "a"}, "a"),
+        ("price $$5", {}, "price $5"),
+        ("${A}${B}", {"A": "1", "B": "2"}, "12"),
+    ],
+)
+def test_expand(text, values, expected):
+    assert expand(text, values) == expected
+
+
+def test_expand_gives_up_on_extreme_nesting():
+    text = "${A:-" * 2000 + "x" + "}" * 2000
+
+    assert expand(text, {}) is None  # no RecursionError

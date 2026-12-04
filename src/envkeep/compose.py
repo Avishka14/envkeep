@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from envkeep.interpolate import find_references
+from envkeep.interpolate import expand, find_references
 from envkeep.yamlutil import YamlSyntaxError, load_yaml
 
 
@@ -149,12 +149,18 @@ def analyze_compose(
     for location, text in _iter_strings(data):
         _evaluate(text, location, values, undefined, empty, optional)
 
-    missing = [
-        ref
-        for ref in _env_file_refs(data)
-        # A path containing "$" is interpolated by Compose, so it can't be checked here.
-        if ref.required and "$" not in ref.path and not (base_dir / ref.path).is_file()
-    ]
+    missing: list[EnvFileRef] = []
+    for ref in _env_file_refs(data):
+        if not ref.required:
+            continue
+        # Expand ${VAR} in the path the way Compose does. If a variable it needs is
+        # undefined, the real path is unknown: skip the check (that variable is
+        # already reported where the path is written).
+        resolved = expand(ref.path, values)
+        if not resolved:
+            continue
+        if not (base_dir / resolved).is_file():
+            missing.append(ref)  # reported as written, never with expanded values
 
     return ComposeResult(
         undefined={name: sorted(locs) for name, locs in sorted(undefined.items())},

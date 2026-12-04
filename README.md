@@ -97,7 +97,7 @@ envkeep follows Compose's interpolation rules:
 | `${VAR:?msg}` | Undefined, or defined but empty |
 | `${VAR?msg}` | Undefined (empty is accepted) |
 | `${VAR:-x}`, `${VAR-x}`, `${VAR:+x}`, `${VAR+x}` | Never (counted as optional) |
-| `env_file:` entry | The file is missing (unless `required: false`) |
+| `env_file:` entry | The file is missing (unless `required: false`). Variables in the path are expanded first. If one is undefined, that variable is reported instead of the file. | 
 
 Nested expressions such as `${IMAGE:-${FALLBACK:?set FALLBACK}}` are evaluated only when their branch is active. Values are never printed.
 
