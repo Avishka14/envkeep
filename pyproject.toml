@@ -8,6 +8,25 @@ version = "0.1.0"
 description = "Check, sync, and document your .env files against .env.example"
 readme = "README.md"
 requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Avishka Chamod" }]
+keywords = ["dotenv", "env", "environment-variables", "docker", "docker-compose", "cli", "devops"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Utilities",
+]
+
 dependencies = [
     "typer>=0.12",
     "python-dotenv>=1.0",
@@ -15,11 +34,19 @@ dependencies = [
     "pyyaml>=6",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Avishka14/envkeep"
+Issues = "https://github.com/Avishka14/envkeep/issues"
+Changelog = "https://github.com/Avishka14/envkeep/blob/main/CHANGELOG.md"
+
 [project.scripts]
 envkeep = "envkeep.cli:app"
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "build", "twine"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/envkeep"]
 
 [tool.ruff]
 line-length = 100
