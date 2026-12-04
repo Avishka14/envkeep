@@ -58,3 +58,5 @@ extend-immutable-calls = ["typer.Option"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+# Typer reads annotations at runtime; Optional[X] works on every Typer version we allow.
+ignore = ["UP007", "UP045"]

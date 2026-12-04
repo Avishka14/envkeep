@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Optional
 
 import typer
 
@@ -112,7 +112,7 @@ def check(
         typer.Option("--example", "-x", help="The file used as the source of truth."),
     ] = DEFAULT_EXAMPLE,
     schema: Annotated[
-        Path | None,
+        Optional[Path],
         typer.Option(
             "--schema",
             "-s",
@@ -249,14 +249,14 @@ def diff(
 @app.command()
 def compose(
     compose_file: Annotated[
-        Path | None,
+        Optional[Path],
         typer.Argument(
             help="The compose file. Defaults to the first of compose.yaml, "
             "compose.yml, docker-compose.yml, docker-compose.yaml in this folder."
         ),
     ] = None,
     env: Annotated[
-        Path | None,
+        Optional[Path],
         typer.Option(
             "--env",
             "-e",
