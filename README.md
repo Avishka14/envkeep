@@ -1,13 +1,10 @@
 # envkeep
 
 [![CI](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Avishka14/envkeep)](https://github.com/Avishka14/envkeep/releases)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/Avishka14/envkeep)
-[![License: MIT](https://img.shields.io/github/license/Avishka14/envkeep)](LICENSE)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-<!-- After the first real PyPI release, add:
 [![PyPI](https://img.shields.io/pypi/v/envkeep)](https://pypi.org/project/envkeep/)
--->
+[![Python](https://img.shields.io/pypi/pyversions/envkeep)](https://pypi.org/project/envkeep/)
+[![License: MIT](https://img.shields.io/github/license/Avishka14/envkeep)](https://github.com/Avishka14/envkeep/blob/main/LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 **Keep your `.env` files in sync with `.env.example`, and catch undefined Docker Compose variables before they break your deploy.**
 
@@ -29,10 +26,14 @@ envkeep treats your `.env.example` (or a small schema file) as the source of tru
 
 Requires Python 3.10 or newer. This installs the `envkeep` command.
 
-From the test index (the current release):
+```bash
+pip install envkeep
+```
+
+Or, to keep it out of your project's environment:
 
 ```bash
-pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ envkeep
+pipx install envkeep
 ```
 
 From source:
@@ -40,8 +41,6 @@ From source:
 ```bash
 pip install git+https://github.com/Avishka14/envkeep.git
 ```
-
-Once published to PyPI, this will be just `pip install envkeep`.
 
 ## Quick start
 
@@ -220,8 +219,21 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-Tagging a version such as `v0.1.0` runs the release workflow, which builds the package, publishes it to TestPyPI, and creates a GitHub release.
+CI runs the tests on Linux and Windows (Python 3.10 to 3.13), the linter, a package build check, and a run against the oldest supported dependency versions.
+
+### Releasing
+
+1. Bump `version` in `pyproject.toml` and add an entry to `CHANGELOG.md`.
+2. Merge the change into `main`.
+3. Tag the release from `main` and push the tag:
+
+   ```bash
+   git tag -a v0.1.1 -m "envkeep 0.1.1"
+   git push origin v0.1.1
+   ```
+
+The release workflow checks that the tag matches the version, builds the package, publishes it to TestPyPI, waits for a maintainer's approval, publishes it to PyPI, and then creates the GitHub release. Publishing uses PyPI trusted publishing, so no API token is stored anywhere.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/Avishka14/envkeep/blob/main/LICENSE).
