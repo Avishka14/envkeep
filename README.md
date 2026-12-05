@@ -1,16 +1,47 @@
 # envkeep
 
+[![CI](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Avishka14/envkeep)](https://github.com/Avishka14/envkeep/releases)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/Avishka14/envkeep)
+[![License: MIT](https://img.shields.io/github/license/Avishka14/envkeep)](LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+<!-- After the first real PyPI release, add:
+[![PyPI](https://img.shields.io/pypi/v/envkeep)](https://pypi.org/project/envkeep/)
+-->
+
 **Keep your `.env` files in sync with `.env.example`, and catch undefined Docker Compose variables before they break your deploy.**
 
 envkeep treats your `.env.example` (or a small schema file) as the source of truth. It checks your real `.env` for missing, empty, and invalid variables, syncs and generates example files without touching your existing values, compares environments, and scans `docker-compose.yml` for `${VAR}` references that are never defined. Every command uses exit codes, so it drops straight into CI and pre-commit hooks.
 
+## Contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Schema file](#schema-file)
+- [Exit codes](#exit-codes)
+- [Use it in CI](#use-it-in-ci)
+- [Privacy](#privacy)
+- [Development](#development)
+- [License](#license)
+
 ## Install
 
+Requires Python 3.10 or newer. This installs the `envkeep` command.
+
+From the test index (the current release):
+
 ```bash
-pip install envkeep
+pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ envkeep
 ```
 
-Requires Python 3.10 or newer. This installs the `envkeep` command.
+From source:
+
+```bash
+pip install git+https://github.com/Avishka14/envkeep.git
+```
+
+Once published to PyPI, this will be just `pip install envkeep`.
 
 ## Quick start
 
@@ -39,7 +70,17 @@ envkeep check --env .env --example .env.example
 envkeep check --env .env --schema envkeep.yml
 ```
 
-<!-- Paste your real output here -->
+```text
+       tests/fixtures/dev.env vs tests/fixtures/example.env
+┏━━━━━━━━━┳━━━━━━━━━━━━┓
+┃ Status  ┃ Variable   ┃
+┡━━━━━━━━━╇━━━━━━━━━━━━┩
+│ missing │ SECRET_KEY │
+│ empty   │ PORT       │
+│ extra   │ REDIS_URL  │
+└─────────┴────────────┘
+FAILED 1 missing, 1 empty, 1 extra
+```
 
 Missing and empty variables fail the check. Extra variables (in `.env` but not in the example) are warnings only.
 
@@ -78,15 +119,16 @@ envkeep compose --shell-env                  # also count variables set in your 
 ```
 
 ```text
-┏━━━━━━━━━┳━━━━━━━━━━━━┓
-┃ Status  ┃ Variable   ┃
-┡━━━━━━━━━╇━━━━━━━━━━━━┩
-│ missing │ SECRET_KEY │
-│ empty   │ PORT       │
-│ extra   │ REDIS_URL  │
-└─────────┴────────────┘
-FAILED 1 missing, 1 empty, 1 extra
-OK examples\compose.yaml: nothing undefined (1 with defaults)
+                          examples/compose.yaml
+┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Status       ┃ Name          ┃ Where                               ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ undefined    │ DB_PASSWORD   │ services.db.environment.POSTGRES_…  │
+│ empty        │ SECRET_KEY    │ services.web.environment.SECRET_KEY │
+│ missing file │ ./secrets.env │ services.db.env_file                │
+│ missing file │ ./web.env     │ services.web.env_file               │
+└──────────────┴───────────────┴─────────────────────────────────────┘
+FAILED 1 undefined, 1 empty, 2 missing env_file (1 with defaults)
 ```
 
 envkeep follows Compose's interpolation rules:
@@ -97,9 +139,9 @@ envkeep follows Compose's interpolation rules:
 | `${VAR:?msg}` | Undefined, or defined but empty |
 | `${VAR?msg}` | Undefined (empty is accepted) |
 | `${VAR:-x}`, `${VAR-x}`, `${VAR:+x}`, `${VAR+x}` | Never (counted as optional) |
-| `env_file:` entry | The file is missing (unless `required: false`). Variables in the path are expanded first. If one is undefined, that variable is reported instead of the file. | 
+| `env_file:` entry | The file is missing (unless `required: false`) |
 
-Nested expressions such as `${IMAGE:-${FALLBACK:?set FALLBACK}}` are evaluated only when their branch is active. Values are never printed.
+Variables in an `env_file` path are expanded first. If one is undefined, that variable is reported instead of the file. Nested expressions such as `${IMAGE:-${FALLBACK:?set FALLBACK}}` are evaluated only when their branch is active. Values are never printed.
 
 ## Schema file
 
@@ -177,6 +219,8 @@ pip install -e ".[dev]"
 pytest
 ruff check . && ruff format --check .
 ```
+
+Tagging a version such as `v0.1.0` runs the release workflow, which builds the package, publishes it to TestPyPI, and creates a GitHub release.
 
 ## License
 
