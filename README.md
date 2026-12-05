@@ -1,8 +1,8 @@
 # envkeep
 
 [![CI](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Avishka14/envkeep/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/envkeep)](https://pypi.org/project/envkeep/)
-[![Python](https://img.shields.io/pypi/pyversions/envkeep)](https://pypi.org/project/envkeep/)
+[![PyPI](https://img.shields.io/pypi/v/envkeep?cacheSeconds=300)](https://pypi.org/project/envkeep/)
+[![Python](https://img.shields.io/pypi/pyversions/envkeep?cacheSeconds=300)](https://pypi.org/project/envkeep/)
 [![License: MIT](https://img.shields.io/github/license/Avishka14/envkeep)](https://github.com/Avishka14/envkeep/blob/main/LICENSE)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
