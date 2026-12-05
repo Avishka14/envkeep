@@ -45,8 +45,21 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
 
-  github-release:
+  publish-pypi:
     needs: publish-testpypi
+    runs-on: ubuntu-latest
+    environment: pypi  # pauses here until you approve (see the setup below)
+    permissions:
+      id-token: write  # lets GitHub prove its identity to PyPI
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: publish-pypi
     runs-on: ubuntu-latest
     permissions:
       contents: write  # needed to create the release
